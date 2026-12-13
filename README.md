@@ -1,75 +1,58 @@
-# React + TypeScript + Vite
+# Clearly
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+Clearly is an AI chat built for people who use screen readers. It makes AI answers easy to follow by ear: it tells you when an answer starts and finishes, how many steps it has, and lets you move through it one step at a time.
 
-Currently, two official plugins are available:
+Most AI chats stream text into the page a few words at a time. Screen readers either stay silent, read every fragment, or drop sentences. Clearly listens for finished sections instead and announces each one once, when it is ready.
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+## What works today
 
-## React Compiler
+- **Real answers from Gemini, streamed.** A small server function (`api/answer.ts`) sends your question to Gemini and streams the reply back. The API key stays on the server.
+- **Answers in a fixed shape.** Gemini is asked to reply as a `TITLE`, 2 to 6 `STEP` lines, and a `SUMMARY`. Clearly reads the stream line by line, so it knows exactly when each step is finished.
+- **Three listening modes**, chosen on a welcome screen and changed anytime with Option M:
+  - **Skim:** the summary and step titles first, details on request.
+  - **Study:** each step read in full, one at a time.
+  - **Quiet:** only says when an answer starts and finishes.
+- **Keyboard control for everything:**
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+  | Keys | Action |
+  | --- | --- |
+  | Option N / Option B | Next / previous step |
+  | Option D | Hear the current step's details |
+  | Option R | Repeat the summary |
+  | Option P | Pause or resume while an answer is being written |
+  | Esc | Stop the answer |
+  | Option M | Change mode |
+  | / | Jump to the question box |
+  | ? or Option / | Open or close the shortcuts panel |
 
-## Expanding the ESLint configuration
+- **Pause, resume, and stop.** Pausing holds new steps back so they don't interrupt you, then tells you how many arrived while you were paused.
+- **Focus that follows the answer.** When an answer finishes or you move between steps, focus moves to the right heading or paragraph, so the screen reader picks up from there.
+- **Errors you can hear.** If the answer fails partway, Clearly says so and puts your question back so Enter tries again.
 
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
+## How announcements work
 
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
+Clearly has one polite live region (`role="status"`) that exists from the moment the page loads. To announce something, it empties the region, then adds the new message 100 ms later. This came out of testing six approaches with VoiceOver in Safari; the others went silent, read every fragment, or dropped sentences. The same pattern is the fix inside [Announce Check](https://github.com/shrutinair111/announce_check).
 
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
+## Run it locally
 
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-
+```bash
+npm install
+echo "GEMINI_API_KEY=your-key" > .env.local
+npm run dev
 ```
 
-You can also install [eslint-plugin-react-x](https://npmx.dev/package/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://npmx.dev/package/eslint-plugin-react-dom) for React-specific lint rules:
+Optional: set `GEMINI_MODEL` to use a different Gemini model. In development, Vite runs `api/answer.ts` for you; on Vercel, it runs as a serverless function.
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
+## Built with
 
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+React 19, TypeScript, Vite, and the Gemini API.
 
-```
+## Status and limits
+
+- Announcement behavior was tested by hand with VoiceOver on macOS. It has not been tested with NVDA, JAWS, or TalkBack, or with screen reader users.
+- Shortcuts use the Option key, so they are designed for Mac first.
+- Your chosen mode is saved in this browser only.
+
+## Next
+
+Clearly UI: an accessibility-first React component library for AI interfaces (streaming messages, stream controls, agent status), with Clearly as the reference app that uses it.

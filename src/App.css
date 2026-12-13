@@ -247,6 +247,7 @@ kbd {
 .status-dot.writing { background: var(--color-focus-ring); }
 .status-dot.paused { background: #B26B00; }
 .status-dot.stopped { background: var(--color-text-muted); }
+.status-dot.empty { background: var(--color-text-muted); }
 
 .step-writing {
   margin-top: 12px;

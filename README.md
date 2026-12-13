@@ -27,7 +27,8 @@ Most AI chats stream text into the page a few words at a time. Screen readers ei
 
 - **Pause, resume, and stop.** Pausing holds new steps back so they don't interrupt you, then tells you how many arrived while you were paused.
 - **Focus that follows the answer.** When an answer finishes or you move between steps, focus moves to the right heading or paragraph, so the screen reader picks up from there.
-- **Errors you can hear.** If the answer fails partway, Clearly says so and puts your question back so Enter tries again.
+- **Errors you can hear.** If the answer fails partway, Clearly says so and puts your question back so Enter tries again. If nothing comes back at all, it says so instead of "0 steps".
+- **Focus you keep.** If you start typing your next question while an answer finishes, Clearly announces that it's ready but leaves your cursor where it is.
 
 ## How announcements work
 
@@ -42,6 +43,19 @@ npm run dev
 ```
 
 Optional: set `GEMINI_MODEL` to use a different Gemini model. In development, Vite runs `api/answer.ts` for you; on Vercel, it runs as a serverless function.
+
+## Checking what a screen reader hears
+
+`checks/journeys.mjs` runs four [Announce Check](https://github.com/shrutinair111/announce_check) journeys against a faked answer stream (no Gemini key needed): the connection dropping after two steps, an empty reply, typing a follow-up while the answer finishes, and a normal answer as a control. Each one checks what gets announced, where focus ends up, and whether the question is back in the box for a retry.
+
+```bash
+git clone https://github.com/shrutinair111/announce_check ../announce_check
+(cd ../announce_check && npm install)
+npm run dev                 # in another terminal
+npm run check:journeys
+```
+
+Announce Check models VoiceOver; it isn't VoiceOver. Confirm changes with a real screen reader.
 
 ## Built with
 

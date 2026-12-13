@@ -6,8 +6,9 @@ import Onboarding from "./Onboarding";
 import type { Mode } from "./Onboarding";
 // writing = the answer is still arriving, paused = new steps held back,
 // stopped = the user ended it early, done = the full answer is here,
-// error = something went wrong before it finished
-type Status = "writing" | "paused" | "stopped" | "done" | "error";
+// error = something went wrong before it finished,
+// empty = the server said OK but sent back no answer at all
+type Status = "writing" | "paused" | "stopped" | "done" | "error" | "empty";
 
 // Reads one line of Gemini's answer, like "STEP: Pick a place | Narrow it down…".
 // Returns what kind of line it is, or null if it's not one we recognize.
@@ -96,6 +97,8 @@ export default function App() {
   const finishWaitingRef = useRef(false);
   const summaryRef = useRef("");
   const abortRef = useRef<AbortController | null>(null);
+  const lastQuestionRef = useRef(""); // the question being answered, for retries
+  const submittedAtRef = useRef(0); // when Enter was pressed, for timing announcements
 
   const isGenerating = status === "writing" || status === "paused";
   const canNavigate = answer !== null && !isGenerating && written > 0;
@@ -103,6 +106,29 @@ export default function App() {
   function announce(message: string) {
     setAnnouncement("");
     setTimeout(() => setAnnouncement(message), 100);
+  }
+
+  // ---------- Focus safety ----------
+  // True when the user has started typing their next question. The box is
+  // cleared on submit, so any text in it now is new typing we must not steal.
+  function isTyping() {
+    const input = inputRef.current;
+    return input !== null && document.activeElement === input && input.value.length > 0;
+  }
+
+  // Move focus somewhere, unless the user is typing. Checked again when the
+  // timer fires, in case they started typing in the last few milliseconds.
+  function moveFocus(getTarget: () => HTMLElement | null | undefined, delay: number) {
+    setTimeout(() => {
+      if (isTyping()) return;
+      getTarget()?.focus();
+    }, delay);
+  }
+
+  // Put the question back so Enter retries it, but never overwrite new typing
+  function restoreQuestion() {
+    const q = lastQuestionRef.current;
+    setQuestion((current) => (current.trim() ? current : q));
   }
 
   // ---------- Modes ----------
@@ -124,6 +150,7 @@ export default function App() {
     const q = question.trim();
     if (!q) return;
     abortRef.current?.abort(); // stop any answer still arriving
+    submittedAtRef.current = Date.now();
     setAsked(q);
     setAnswer({ title: "", summary: "", steps: [] });
     setWritten(0);
@@ -145,6 +172,7 @@ export default function App() {
   async function streamAnswer(q: string) {
     const controller = new AbortController();
     abortRef.current = controller;
+    lastQuestionRef.current = q;
     stepsRef.current = [];
     pausedRef.current = false;
     finishWaitingRef.current = false;
@@ -215,29 +243,59 @@ export default function App() {
       console.error(error);
       setStatus("error");
       setWritten(stepsRef.current.length);
-      setQuestion(q); // put the question back so Enter tries again
+      restoreQuestion(); // so Enter tries again
       announce("Something went wrong and the answer didn't finish. Press Enter to try again.");
     }
   }
 
   function finishAnswer() {
     const count = stepsRef.current.length;
+    if (count === 0) {
+      finishEmpty();
+      return;
+    }
     setWritten(count);
     setStatus("done");
     setActiveStep(0);
     setShowDetails(false);
+    const typing = isTyping();
     if (modeRef.current === "Study") {
-      focusStep(0, true);
+      if (typing) {
+        // Study mode usually reads step 1 by moving focus there. If they're
+        // typing, say it's ready instead and let them choose when to listen.
+        announce(`Answer ready. ${count} steps. Press Option D to hear step 1.`);
+      } else {
+        focusStep(0, true);
+      }
     } else if (modeRef.current === "Quiet") {
-      setTimeout(() => titleRef.current?.focus(), 50);
+      moveFocus(() => titleRef.current, 50);
       announce(`Answer complete. ${count} steps.`);
     } else {
-      setTimeout(() => titleRef.current?.focus(), 50);
+      moveFocus(() => titleRef.current, 50);
       const summary = summaryRef.current ? ` Summary: ${summaryRef.current}` : "";
       announce(
         `Answer ready. ${count} steps.${summary} Press Option D to hear step 1, or Option N for the next step.`
       );
     }
+  }
+
+  // The stream finished cleanly but no answer came back. Saying "0 steps"
+  // sounds like success, so say what happened and how to retry instead.
+  function finishEmpty() {
+    setWritten(0);
+    setStatus("empty");
+    setActiveStep(0);
+    setShowDetails(false);
+    restoreQuestion();
+    moveFocus(() => inputRef.current, 50); // Enter only retries from the box
+    // An empty reply can come back almost instantly. For about a second after
+    // Enter, VoiceOver is still reading back what was typed and can talk over
+    // a new message (Announce Check rule R4), so wait until that's over.
+    const wait = Math.max(0, 1200 - (Date.now() - submittedAtRef.current));
+    setTimeout(
+      () => announce("Nothing came back for that question. Press Enter to try again."),
+      wait
+    );
   }
 
   // Skim mode: a gentle "still working" if writing takes a while
@@ -280,7 +338,7 @@ export default function App() {
     setStatus("stopped");
     setActiveStep(0);
     setShowDetails(false);
-    setTimeout(() => titleRef.current?.focus(), 0);
+    moveFocus(() => titleRef.current, 0);
     const tip = mode === "Quiet" ? "" : " Press Option D to hear step 1.";
     announce(
       written > 0
@@ -430,6 +488,7 @@ export default function App() {
     : status === "paused" ? `Paused · ${written} steps shown`
     : status === "stopped" ? `Stopped · ${written} steps`
     : status === "error" ? `Something went wrong · ${written} steps`
+    : status === "empty" ? "No answer came back"
     : `Answer ready · ${written} steps`;
 
   // ---------- Shortcut groups for the panel ----------
@@ -512,7 +571,10 @@ export default function App() {
               </p>
 
               <h1 id="answer-title" ref={titleRef} tabIndex={-1}>
-                {answer.title || (status === "error" ? "Something went wrong" : "Writing your answer…")}
+                {answer.title ||
+                  (status === "error" ? "Something went wrong"
+                  : status === "empty" ? "Nothing came back"
+                  : "Writing your answer…")}
               </h1>
 
               {status === "done" && answer.summary && (

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import "./App.css";
 import type { Answer, Step } from "./mockAnswer";
@@ -42,6 +42,8 @@ const MODE_DESCRIPTIONS: Record<Mode, string> = {
   Study: "Each step read in full, one at a time.",
   Quiet: "Only tells you when an answer is ready.",
 };
+
+const STILL_WORKING = "Still working.";
 
 type ShortcutRow = { keys: string; spoken: string; label: string };
 
@@ -87,6 +89,8 @@ export default function App() {
   const headingRefs = useRef<(HTMLHeadingElement | null)[]>([]);
   const bodyRefs = useRef<(HTMLParagraphElement | null)[]>([]);
   const toastTimer = useRef<number | null>(null);
+  const announceTimer = useRef<number | undefined>(undefined); // the message about to be announced
+  const emptyTimer = useRef<number | undefined>(undefined); // the delayed "Nothing came back"
   const panelHeadingRef = useRef<HTMLHeadingElement>(null);
   const returnFocusRef = useRef<HTMLElement | null>(null);
 
@@ -103,10 +107,14 @@ export default function App() {
   const isGenerating = status === "writing" || status === "paused";
   const canNavigate = answer !== null && !isGenerating && written > 0;
 
-  function announce(message: string) {
+  // One region, one timer: a newer message cancels one that's still waiting,
+  // so two can't land on top of each other. useCallback keeps this the same
+  // function between renders, so the effect below can list it safely.
+  const announce = useCallback((message: string) => {
+    window.clearTimeout(announceTimer.current);
     setAnnouncement("");
-    setTimeout(() => setAnnouncement(message), 100);
-  }
+    announceTimer.current = window.setTimeout(() => setAnnouncement(message), 100);
+  }, []);
 
   // ---------- Focus safety ----------
   // True when the user has started typing their next question. The box is
@@ -150,6 +158,7 @@ export default function App() {
     const q = question.trim();
     if (!q) return;
     abortRef.current?.abort(); // stop any answer still arriving
+    window.clearTimeout(emptyTimer.current); // that was about the last question
     submittedAtRef.current = Date.now();
     setAsked(q);
     setAnswer({ title: "", summary: "", steps: [] });
@@ -292,21 +301,19 @@ export default function App() {
     // Enter, VoiceOver is still reading back what was typed and can talk over
     // a new message (Announce Check rule R4), so wait until that's over.
     const wait = Math.max(0, 1200 - (Date.now() - submittedAtRef.current));
-    setTimeout(
+    emptyTimer.current = window.setTimeout(
       () => announce("Nothing came back for that question. Press Enter to try again."),
       wait
     );
   }
 
-  // Skim mode: a gentle "still working" if writing takes a while
+  // Skim mode: a gentle "still working" after 5 quiet seconds. Any other
+  // announcement restarts the count, and it's only said once in a row.
   useEffect(() => {
-    if (status !== "writing" || mode !== "Skim") return;
-    const timer = window.setTimeout(() => {
-      setAnnouncement("");
-      window.setTimeout(() => setAnnouncement("Still working."), 100);
-    }, 5000);
+    if (status !== "writing" || mode !== "Skim" || announcement === STILL_WORKING) return;
+    const timer = window.setTimeout(() => announce(STILL_WORKING), 5000);
     return () => window.clearTimeout(timer);
-  }, [status, mode]);
+  }, [status, mode, announcement, announce]);
 
   function pauseOrResume() {
     if (status === "writing") {
@@ -379,6 +386,8 @@ export default function App() {
   function reopenSetup() {
     abortRef.current?.abort();
     abortRef.current = null;
+    window.clearTimeout(emptyTimer.current);
+    if (isGenerating) setStatus("stopped"); // or it would look like it's still writing
     setPanelOpen(false);
     setOnboarded(false);
   }

@@ -32,11 +32,17 @@ function fakeAnswer(scenario) {
     "SUMMARY: Dry it, salt it, sear it hot, and let it rest.",
   ];
   const realFetch = window.fetch;
+  let asks = 0; // how many questions this page has sent
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   window.fetch = async (input, init) => {
     if (!String(input).includes("/api/answer")) return realFetch(input, init);
     const enc = new TextEncoder();
-    if (scenario === "empty") {
+    asks++;
+    if (scenario === "hang" || (scenario === "empty-then-hang" && asks > 1)) {
+      // The answer starts but no text ever arrives
+      return new Response(new ReadableStream({}), { status: 200 });
+    }
+    if (scenario === "empty" || scenario === "empty-then-hang") {
       // The server answered "OK" but sent no text at all
       return new Response("", { status: 200 });
     }
@@ -143,6 +149,47 @@ await run("ok", "Journey 4 (control): normal answer, not typing", async (page, w
   const h = heard(s);
   expect("control", "announces \"Answer ready. 3 steps.\"", /Answer ready\. 3 steps/i.test(h), h);
   expect("control", "focus moves to the answer title", (await focusName(page)).startsWith("h1"), await focusName(page));
+});
+
+// 5. Two messages 50 ms apart: only the newest should reach the live region
+await run("hang", "Journey 5: two announcements 50 ms apart", async (page, watch) => {
+  const s = await watch.step("Press Option M twice, very fast", () =>
+    page.evaluate(async () => {
+      const press = () => window.dispatchEvent(new KeyboardEvent("keydown", { altKey: true, code: "KeyM" }));
+      press();
+      await new Promise((r) => setTimeout(r, 50));
+      press();
+    })
+  );
+  const all = s.announcements.map((e) => `${e.status}: ${e.text}`).join(" | ");
+  expect("burst", "only the newest message is sent, nothing is cut off", s.announcements.length === 1 && /Mode: Quiet/.test(all), all);
+});
+
+// 6. Retrying right after an empty reply: the old "Nothing came back" must not
+// arrive while the new question is being answered
+await run("empty-then-hang", "Journey 6: retry straight after an empty reply", async (page, watch) => {
+  const s = await watch.step("Ask, get nothing, press Enter again after 0.4 s", async () => {
+    await page.fill("#question", "How do I cook a steak?");
+    await page.press("#question", "Enter");
+    await page.waitForTimeout(400);
+    await page.press("#question", "Enter");
+  });
+  const h = heard(s);
+  expect("retry", "the old \"Nothing came back\" message is cancelled", !/nothing came back/i.test(h), h);
+});
+
+// 7. A new question just before the 5 second mark: "Still working" belongs to
+// the first question, so it must not cut off the second "Generating answer."
+await run("hang", "Journey 7: new question just before \"Still working\"", async (page, watch) => {
+  const s = await watch.step("Ask, wait 4.9 s, ask something else", async () => {
+    await page.fill("#question", "How do I cook a steak?");
+    await page.press("#question", "Enter");
+    await page.waitForTimeout(4860);
+    await page.fill("#question", "How do I cook rice?");
+    await page.press("#question", "Enter");
+  });
+  const all = s.announcements.map((e) => `${e.status}: ${e.text}`).join(" | ");
+  expect("restart", "\"Still working\" does not follow the new question right away", !/Still working/.test(all), all);
 });
 
 // ---------- Summary ----------

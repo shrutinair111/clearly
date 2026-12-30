@@ -57,6 +57,10 @@ npm run check:journeys
 
 Announce Check models VoiceOver; it isn't VoiceOver. Confirm changes with a real screen reader.
 
+## Agent demo (in progress)
+
+Add `?view=agent` to the address to open it. A pretend agent plans, uses tools, asks for approval and finishes, on a fixed script: no AI, no real train site, no payment. Only the approval request interrupts; tool use is silent. `src/agent/states.ts` holds every announcement in one table, and `npm run check:agent` checks them. This part has not been checked with VoiceOver yet.
+
 ## Built with
 
 React 19, TypeScript, Vite, and the Gemini API.

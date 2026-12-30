@@ -8,7 +8,8 @@
     "build": "tsc -b && vite build",
     "lint": "eslint .",
     "preview": "vite preview",
-    "check:journeys": "node checks/journeys.mjs"
+    "check:journeys": "node checks/journeys.mjs",
+    "check:agent": "node checks/agent.mjs"
   },
   "dependencies": {
     "react": "^19.2.8",

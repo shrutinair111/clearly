@@ -46,7 +46,7 @@ Optional: set `GEMINI_MODEL` to use a different Gemini model. In development, Vi
 
 ## Checking what a screen reader hears
 
-`checks/journeys.mjs` runs four [Announce Check](https://github.com/shrutinair111/announce_check) journeys against a faked answer stream (no Gemini key needed): the connection dropping after two steps, an empty reply, typing a follow-up while the answer finishes, and a normal answer as a control. Each one checks what gets announced, where focus ends up, and whether the question is back in the box for a retry.
+`checks/journeys.mjs` runs seven [Announce Check](https://github.com/shrutinair111/announce_check) journeys against a faked answer stream (no Gemini key needed): the connection dropping after two steps, an empty reply, typing a follow-up while the answer finishes, a normal answer as a control, and three about timing (two messages 50 ms apart, a retry straight after an empty reply, and a new question just before "Still working"). They check what gets announced and, where it matters, where focus ends up and whether the question is back in the box for a retry.
 
 ```bash
 git clone https://github.com/shrutinair111/announce_check ../announce_check
